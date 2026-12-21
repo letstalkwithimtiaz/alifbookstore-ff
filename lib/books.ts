@@ -36,14 +36,6 @@ export interface CategoryMeta {
   count: number;
 }
 
-export interface CouponRule {
-  code: string;
-  label: string;
-  type: "percent" | "shipping";
-  value: number;
-  minSubtotal: number;
-}
-
 export const CATEGORIES: CategoryMeta[] = [
   { name: "Quran", subtitle: "The Holy Quran & Translations", icon: "BookOpen", count: 0 },
   { name: "Tafsir", subtitle: "Qur'anic Exegesis", icon: "BookOpen", count: 4 },
@@ -52,30 +44,6 @@ export const CATEGORIES: CategoryMeta[] = [
   { name: "Fiqh", subtitle: "Worship & Law", icon: "Scale", count: 4 },
   { name: "Translations", subtitle: "Classics & Thought", icon: "Sparkles", count: 6 },
   { name: "Urdu & Kashmiri", subtitle: "Regional Literature", icon: "Languages", count: 6 },
-];
-
-export const COUPONS: CouponRule[] = [
-  {
-    code: "WELCOME10",
-    label: "10% off your entire order",
-    type: "percent",
-    value: 10,
-    minSubtotal: 0,
-  },
-  {
-    code: "BOOKS15",
-    label: "15% off on orders of ₹1,200 or more",
-    type: "percent",
-    value: 15,
-    minSubtotal: 1200,
-  },
-  {
-    code: "FREESHIP",
-    label: "Free insured shipping nationwide",
-    type: "shipping",
-    value: 0,
-    minSubtotal: 0,
-  },
 ];
 
 export const WHATSAPP_NUMBER = "917006494194";
@@ -92,8 +60,6 @@ export function buildWhatsAppUrl(message: string): string {
 export function buildCartWhatsAppMessage(params: {
   items: Array<{ book: Book; qty: number }>;
   subtotal: number;
-  couponCode?: string | null;
-  couponDiscount?: number;
   shippingFee: number;
   codFee?: number;
   grandTotal: number;
@@ -120,9 +86,6 @@ export function buildCartWhatsAppMessage(params: {
     `Subtotal: ${formatINR(params.subtotal)}`,
   ];
 
-  if (params.couponCode && params.couponDiscount && params.couponDiscount > 0) {
-    lines.push(`Coupon (${params.couponCode}): -${formatINR(params.couponDiscount)}`);
-  }
   lines.push(
     `Delivery Across India: ${params.shippingFee === 0 ? "FREE" : formatINR(params.shippingFee)}`
   );

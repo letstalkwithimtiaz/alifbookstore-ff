@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useMemo } from "react";
 import Link from "next/link";
 import BookCover from "@/components/BookCover";
 import {
@@ -9,13 +9,10 @@ import {
   Minus,
   Plus,
   ShoppingBag,
-  Tag,
   Truck,
-  X,
   MessageCircle,
 } from "lucide-react";
 import {
-  COUPONS,
   DELIVERY_LABEL,
   buildCartWhatsAppMessage,
   buildWhatsAppUrl,
@@ -27,29 +24,14 @@ export default function CartPage() {
   const {
     hydrated,
     cartSummary,
-    couponCode,
     updateCartQty,
     removeFromCart,
-    applyCoupon,
-    removeCoupon,
   } = useStore();
-
-  const [couponInput, setCouponInput] = useState("");
-  const [couponMsg, setCouponMsg] = useState<{ ok: boolean; text: string } | null>(null);
-
-  const handleApplyCoupon = (e: React.FormEvent) => {
-    e.preventDefault();
-    const res = applyCoupon(couponInput);
-    setCouponMsg({ ok: res.ok, text: res.message });
-    if (res.ok) setCouponInput("");
-  };
 
   const whatsappCartUrl = useMemo(() => {
     const msg = buildCartWhatsAppMessage({
       items: cartSummary.items,
       subtotal: cartSummary.subtotal,
-      couponCode,
-      couponDiscount: cartSummary.couponDiscount,
       shippingFee: cartSummary.shippingFee,
       grandTotal: cartSummary.totalBeforeCod,
     });
@@ -57,8 +39,6 @@ export default function CartPage() {
   }, [
     cartSummary.items,
     cartSummary.subtotal,
-    couponCode,
-    cartSummary.couponDiscount,
     cartSummary.shippingFee,
     cartSummary.totalBeforeCod,
   ]);
@@ -203,71 +183,13 @@ export default function CartPage() {
             ))}
           </div>
 
-          {/* Right: Coupon, Calculation & WhatsApp Order */}
+          {/* Right: Order Calculation & WhatsApp Order */}
           <div className="lg:col-span-5 bg-white border border-zinc-200 rounded-2xl p-6 space-y-5 lg:sticky lg:top-28">
             <h2 className="font-bold text-base text-zinc-900 border-b border-zinc-100 pb-3">
               Order Calculation
             </h2>
 
-            {/* Coupon Box */}
-            <div className="space-y-2.5">
-              <form onSubmit={handleApplyCoupon} className="flex gap-2">
-                <div className="relative flex-1">
-                  <Tag className="w-4 h-4 text-zinc-400 absolute left-3 top-3" />
-                  <input
-                    type="text"
-                    value={couponInput}
-                    onChange={(e) => setCouponInput(e.target.value)}
-                    placeholder="Coupon code (WELCOME10)"
-                    className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-zinc-200 bg-zinc-50 text-xs font-semibold uppercase focus:outline-none focus:ring-2 focus:ring-zinc-900 focus:bg-white"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  className="px-4 py-2.5 rounded-xl bg-zinc-900 text-white text-xs font-bold hover:bg-zinc-800 cursor-pointer"
-                >
-                  Apply
-                </button>
-              </form>
-
-              {couponCode && (
-                <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 font-semibold">
-                  <span>Active code: {couponCode}</span>
-                  <button
-                    type="button"
-                    onClick={removeCoupon}
-                    aria-label="Remove coupon"
-                    className="hover:text-emerald-950 cursor-pointer"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              )}
-
-              {couponMsg && !couponCode && (
-                <p className={`text-xs ${couponMsg.ok ? "text-emerald-700" : "text-red-600"}`}>
-                  {couponMsg.text}
-                </p>
-              )}
-
-              <div className="flex flex-wrap gap-1.5">
-                {COUPONS.map((c) => (
-                  <button
-                    key={c.code}
-                    type="button"
-                    onClick={() => {
-                      const res = applyCoupon(c.code);
-                      setCouponMsg({ ok: res.ok, text: res.message });
-                    }}
-                    className="px-2.5 py-1 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-[11px] font-bold text-zinc-700 cursor-pointer"
-                  >
-                    {c.code}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="space-y-2.5 text-sm text-zinc-600 border-t border-zinc-100 pt-4">
+            <div className="space-y-2.5 text-sm text-zinc-600">
               <div className="flex justify-between">
                 <span>Total MRP</span>
                 <span className="tabular-nums text-zinc-900 font-medium">
@@ -280,14 +202,6 @@ export default function CartPage() {
                   −{formatINR(cartSummary.mrpSavings)}
                 </span>
               </div>
-              {cartSummary.couponDiscount > 0 && (
-                <div className="flex justify-between">
-                  <span>Coupon ({couponCode})</span>
-                  <span className="tabular-nums font-semibold text-emerald-700">
-                    −{formatINR(cartSummary.couponDiscount)}
-                  </span>
-                </div>
-              )}
               <div className="flex justify-between">
                 <span>Delivery Across India</span>
                 <span className="tabular-nums font-semibold text-emerald-700">
@@ -299,7 +213,7 @@ export default function CartPage() {
                 <span className="text-xl tabular-nums">{formatINR(cartSummary.totalBeforeCod)}</span>
               </div>
               <div className="text-xs text-emerald-700 font-semibold">
-                You save {formatINR(cartSummary.mrpSavings + cartSummary.couponDiscount)} on this order.
+                You save {formatINR(cartSummary.mrpSavings)} on this order.
               </div>
             </div>
 

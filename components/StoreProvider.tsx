@@ -9,7 +9,7 @@ import React, {
   useMemo,
   useSyncExternalStore,
 } from "react";
-import { BOOKS, Book, COUPONS, CouponRule } from "@/lib/books";
+import { BOOKS, Book } from "@/lib/books";
 import { bookDocumentToBook } from "@/lib/store-helpers";
 import { BookDocument } from "@/lib/types";
 
@@ -53,7 +53,6 @@ interface PersistedSnapshot {
   hydrated: boolean;
   cart: CartItem[];
   wishlist: string[];
-  couponCode: string | null;
   lastOrder: OrderRecord | null;
 }
 
@@ -61,7 +60,6 @@ interface StoreContextValue {
   hydrated: boolean;
   cart: CartItem[];
   wishlist: string[];
-  couponCode: string | null;
   lastOrder: OrderRecord | null;
   toast: ToastState | null;
   cartCount: number;
@@ -70,8 +68,6 @@ interface StoreContextValue {
     mrpTotal: number;
     subtotal: number;
     mrpSavings: number;
-    couponRule: CouponRule | null;
-    couponDiscount: number;
     shippingFee: number;
     freeShippingThreshold: number;
     amountToFreeShipping: number;
@@ -83,8 +79,6 @@ interface StoreContextValue {
   clearCart: () => void;
   toggleWishlist: (bookId: string) => void;
   isWishlisted: (bookId: string) => boolean;
-  applyCoupon: (code: string) => { ok: boolean; message: string };
-  removeCoupon: () => void;
   placeOrder: (
     customer: OrderRecord["customer"],
     directBookId?: string
@@ -100,7 +94,6 @@ const StoreContext = createContext<StoreContextValue | null>(null);
 const STORAGE_KEYS = {
   cart: "alm_next_cart_v1",
   wishlist: "alm_next_wishlist_v1",
-  coupon: "alm_next_coupon_v1",
   lastOrder: "alm_next_last_order_v1",
 };
 
@@ -111,7 +104,6 @@ const SERVER_SNAPSHOT: PersistedSnapshot = {
   hydrated: false,
   cart: [],
   wishlist: [],
-  couponCode: null,
   lastOrder: null,
 };
 
@@ -127,11 +119,6 @@ function saveToLocalStorage(snap: PersistedSnapshot) {
   try {
     localStorage.setItem(STORAGE_KEYS.cart, JSON.stringify(snap.cart));
     localStorage.setItem(STORAGE_KEYS.wishlist, JSON.stringify(snap.wishlist));
-    if (snap.couponCode) {
-      localStorage.setItem(STORAGE_KEYS.coupon, snap.couponCode);
-    } else {
-      localStorage.removeItem(STORAGE_KEYS.coupon);
-    }
     if (snap.lastOrder) {
       localStorage.setItem(STORAGE_KEYS.lastOrder, JSON.stringify(snap.lastOrder));
     }
@@ -207,7 +194,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
     let cart = SERVER_SNAPSHOT.cart;
     let wishlist = SERVER_SNAPSHOT.wishlist;
-    let couponCode: string | null = null;
     let lastOrder: OrderRecord | null = null;
 
     try {
@@ -227,10 +213,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           wishlist = parsedWish.filter((id) => typeof id === "string");
         }
       }
-      const savedCoupon = localStorage.getItem(STORAGE_KEYS.coupon);
-      if (savedCoupon) {
-        couponCode = savedCoupon;
-      }
       const savedOrder = localStorage.getItem(STORAGE_KEYS.lastOrder);
       if (savedOrder) {
         lastOrder = JSON.parse(savedOrder);
@@ -243,7 +225,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       hydrated: true,
       cart,
       wishlist,
-      couponCode,
       lastOrder,
     });
   }, []);
@@ -318,7 +299,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const clearCart = useCallback(() => {
-    emitSnapshot({ cart: [], couponCode: null });
+    emitSnapshot({ cart: [] });
     saveToLocalStorage(clientSnapshot);
   }, []);
 
@@ -360,20 +341,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const subtotal = items.reduce((acc, item) => acc + item.book.price * item.qty, 0);
     const mrpSavings = Math.max(0, mrpTotal - subtotal);
 
-    const rule = snapshot.couponCode
-      ? COUPONS.find((c) => c.code === snapshot.couponCode?.toUpperCase()) || null
-      : null;
-
-    let couponDiscount = 0;
-    if (rule && rule.type === "percent" && subtotal >= rule.minSubtotal) {
-      couponDiscount = Math.round((subtotal * rule.value) / 100);
-    }
-
-    const afterCoupon = Math.max(0, subtotal - couponDiscount);
-    const qualifiesFreeShip =
-      items.length === 0 ||
-      afterCoupon >= FREE_SHIPPING_THRESHOLD ||
-      rule?.type === "shipping";
+    const qualifiesFreeShip = items.length === 0 || subtotal >= FREE_SHIPPING_THRESHOLD;
     const shippingFee = qualifiesFreeShip ? 0 : BASE_SHIPPING_FEE;
 
     return {
@@ -381,45 +349,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       mrpTotal,
       subtotal,
       mrpSavings,
-      couponRule: rule,
-      couponDiscount,
       shippingFee,
       freeShippingThreshold: FREE_SHIPPING_THRESHOLD,
-      amountToFreeShipping: Math.max(0, FREE_SHIPPING_THRESHOLD - afterCoupon),
-      totalBeforeCod: afterCoupon + shippingFee,
+      amountToFreeShipping: Math.max(0, FREE_SHIPPING_THRESHOLD - subtotal),
+      totalBeforeCod: subtotal + shippingFee,
     };
-  }, [snapshot.cart, snapshot.couponCode, catalogMap]);
-
-  const applyCoupon = useCallback(
-    (code: string) => {
-      const normalized = code.trim().toUpperCase();
-      if (!normalized) {
-        return { ok: false, message: "Enter a coupon code first." };
-      }
-      const found = COUPONS.find((c) => c.code === normalized);
-      if (!found) {
-        showToast("Invalid coupon code. Try WELCOME10, BOOKS15, or FREESHIP.", "error");
-        return { ok: false, message: "Code not recognized. Try WELCOME10, BOOKS15, or FREESHIP." };
-      }
-      if (cartSummary.subtotal < found.minSubtotal) {
-        const msg = `${found.code} requires at least ₹${found.minSubtotal} subtotal.`;
-        showToast(msg, "error");
-        return { ok: false, message: msg };
-      }
-      emitSnapshot({ couponCode: found.code });
-      saveToLocalStorage(clientSnapshot);
-      const msg = `Applied ${found.code} (${found.label})`;
-      showToast(msg, "success");
-      return { ok: true, message: msg };
-    },
-    [cartSummary.subtotal, showToast]
-  );
-
-  const removeCoupon = useCallback(() => {
-    emitSnapshot({ couponCode: null });
-    saveToLocalStorage(clientSnapshot);
-    showToast("Coupon removed");
-  }, [showToast]);
+  }, [snapshot.cart, catalogMap]);
 
   const placeOrder = useCallback(
     (customer: OrderRecord["customer"], directBookId?: string): OrderRecord | null => {
@@ -436,21 +371,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const mrpTotal = sourceItems.reduce((acc, item) => acc + item.book.mrp * item.qty, 0);
       const subtotal = sourceItems.reduce((acc, item) => acc + item.book.price * item.qty, 0);
       const mrpSavings = Math.max(0, mrpTotal - subtotal);
-
-      const rule = snapshot.couponCode
-        ? COUPONS.find((c) => c.code === snapshot.couponCode?.toUpperCase()) || null
-        : null;
-      const couponDiscount =
-        rule && rule.type === "percent" && subtotal >= rule.minSubtotal
-          ? Math.round((subtotal * rule.value) / 100)
-          : 0;
-      const afterCoupon = Math.max(0, subtotal - couponDiscount);
-      const shippingFee =
-        afterCoupon >= FREE_SHIPPING_THRESHOLD || rule?.type === "shipping"
-          ? 0
-          : BASE_SHIPPING_FEE;
+      const shippingFee = subtotal >= FREE_SHIPPING_THRESHOLD ? 0 : BASE_SHIPPING_FEE;
       const codFee = customer.paymentMethod === "COD" ? 30 : 0;
-      const grandTotal = afterCoupon + shippingFee + codFee;
+      const grandTotal = subtotal + shippingFee + codFee;
 
       const orderId = `ALM-${Math.floor(100000 + Math.random() * 900000)}`;
       const record: OrderRecord = {
@@ -464,9 +387,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         mrpTotal,
         subtotal,
         mrpSavings,
-        couponCode:
-          couponDiscount > 0 || rule?.type === "shipping" ? snapshot.couponCode : null,
-        couponDiscount,
+        couponCode: null,
+        couponDiscount: 0,
         shippingFee,
         codFee,
         grandTotal,
@@ -475,13 +397,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       emitSnapshot({
         lastOrder: record,
         cart: [],
-        couponCode: null,
       });
       saveToLocalStorage(clientSnapshot);
       showToast(`Order ${orderId} confirmed!`, "success");
       return record;
     },
-    [cartSummary.items, snapshot.couponCode, showToast, catalogMap]
+    [cartSummary.items, showToast, catalogMap]
   );
 
   const cartCount = useMemo(
@@ -493,7 +414,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     hydrated: snapshot.hydrated,
     cart: snapshot.cart,
     wishlist: snapshot.wishlist,
-    couponCode: snapshot.couponCode,
     lastOrder: snapshot.lastOrder,
     toast,
     cartCount,
@@ -504,8 +424,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     clearCart,
     toggleWishlist,
     isWishlisted,
-    applyCoupon,
-    removeCoupon,
     placeOrder,
     registerBooks,
     findBook,

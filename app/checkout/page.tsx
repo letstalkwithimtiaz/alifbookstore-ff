@@ -32,7 +32,7 @@ function CheckoutContent() {
   const directId = searchParams.get("direct") || undefined;
   const initialDirectQty = Math.max(1, parseInt(searchParams.get("qty") || "1", 10) || 1);
 
-  const { hydrated, cartSummary, couponCode, clearCart, findBook } = useStore();
+  const { hydrated, cartSummary, clearCart, findBook } = useStore();
   const [directQty, setDirectQty] = useState<number>(initialDirectQty);
 
   const [settings, setSettings] = useState<StoreSettingsDocument>(DEFAULT_STORE_SETTINGS);
@@ -78,7 +78,6 @@ function CheckoutContent() {
         mrpTotal: cartSummary.mrpTotal,
         subtotal: cartSummary.subtotal,
         mrpSavings: cartSummary.mrpSavings,
-        couponDiscount: cartSummary.couponDiscount,
         shippingFee: cartSummary.shippingFee,
         grandTotal: cartSummary.totalBeforeCod,
       };
@@ -91,7 +90,6 @@ function CheckoutContent() {
       mrpTotal,
       subtotal,
       mrpSavings,
-      couponDiscount: 0,
       shippingFee,
       grandTotal: subtotal + shippingFee,
     };
@@ -112,8 +110,6 @@ function CheckoutContent() {
     const baseMsg = buildCartWhatsAppMessage({
       items: activeItems,
       subtotal: totals.subtotal,
-      couponCode: isDirectBuy ? null : couponCode,
-      couponDiscount: totals.couponDiscount,
       shippingFee: totals.shippingFee,
       grandTotal: totals.grandTotal,
       customer: {
@@ -127,7 +123,7 @@ function CheckoutContent() {
     return buildWhatsAppUrl(
       `${baseMsg}\n\nPlease find my UPI payment screenshot attached below.`
     );
-  }, [activeItems, totals, isDirectBuy, couponCode, formData]);
+  }, [activeItems, totals, formData]);
 
   const validateStep1 = () => {
     if (!formData.name.trim() || formData.name.trim().length < 2) {
@@ -615,14 +611,6 @@ function CheckoutContent() {
                   −{formatINR(totals.mrpSavings)}
                 </span>
               </div>
-              {totals.couponDiscount > 0 && (
-                <div className="flex justify-between">
-                  <span>Coupon ({couponCode})</span>
-                  <span className="font-semibold text-emerald-700 tabular-nums">
-                    −{formatINR(totals.couponDiscount)}
-                  </span>
-                </div>
-              )}
               <div className="flex justify-between">
                 <span>Delivery Across India</span>
                 <span className="font-semibold text-emerald-700 tabular-nums">

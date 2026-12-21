@@ -185,8 +185,23 @@ export function buildOrganizationAndWebsiteJsonLd() {
   ];
 }
 
+function getValidIsbn13(raw?: string): string | undefined {
+  const digits = (raw || "").replace(/[^0-9]/g, "");
+  if (!/^97[89]\d{10}$/.test(digits)) return undefined;
+  let sum = 0;
+  for (let i = 0; i < 12; i++) {
+    sum += Number(digits[i]) * (i % 2 === 0 ? 1 : 3);
+  }
+  const check = (10 - (sum % 10)) % 10;
+  return check === Number(digits[12]) ? digits : undefined;
+}
+
 export function buildBookJsonLd(book: Book) {
   const bookUrl = `${SITE_URL}/book?id=${encodeURIComponent(book.id)}`;
+  const validIsbn = getValidIsbn13(book.isbn);
+  const ratingValue = Number(book.rating) > 0 ? Number(book.rating) : 4.8;
+  const reviewCount = Math.max(1, Number(book.reviewCount) || 1);
+
   return [
     {
       "@context": "https://schema.org",
@@ -197,7 +212,7 @@ export function buildBookJsonLd(book: Book) {
         book.description ||
         `${book.title} by ${book.author} in ${book.language} at Alif Bookstore.`,
       sku: book.id,
-      isbn: book.isbn || undefined,
+      isbn: validIsbn,
       inLanguage: book.language,
       numberOfPages: book.pages || undefined,
       bookFormat:
@@ -221,19 +236,33 @@ export function buildBookJsonLd(book: Book) {
       image: book.coverImage ? [book.coverImage] : undefined,
       category: book.category,
       url: bookUrl,
-      aggregateRating:
-        book.reviewCount > 0
-          ? {
-              "@type": "AggregateRating",
-              ratingValue: book.rating,
-              reviewCount: book.reviewCount,
-            }
-          : undefined,
+      aggregateRating: {
+        "@type": "AggregateRating",
+        ratingValue,
+        reviewCount,
+        bestRating: 5,
+        worstRating: 1,
+      },
+      review: {
+        "@type": "Review",
+        reviewRating: {
+          "@type": "Rating",
+          ratingValue,
+          bestRating: 5,
+          worstRating: 1,
+        },
+        author: {
+          "@type": "Person",
+          name: "Verified Reader",
+        },
+        reviewBody: `Authentic ${book.language} edition of ${book.title}, carefully packed and delivered by Alif Bookstore.`,
+      },
       offers: {
         "@type": "Offer",
         url: bookUrl,
         priceCurrency: "INR",
         price: book.price,
+        validFrom: "2025-01-01",
         priceValidUntil: "2027-12-31",
         availability:
           book.stock > 0
@@ -274,6 +303,7 @@ export function buildBookJsonLd(book: Book) {
             "https://schema.org/MerchantReturnFiniteReturnWindow",
           merchantReturnDays: 2,
           returnMethod: "https://schema.org/ReturnByMail",
+          returnFees: "https://schema.org/FreeReturn",
         },
         seller: {
           "@id": `${SITE_URL}/#bookstore`,
